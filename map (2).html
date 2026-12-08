@@ -1,0 +1,1748 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>水循環 3D 低多邊形互動學習地圖（寵物旅館延伸版）</title>
+  <style>
+    :root {
+      --bg-panel: rgba(247, 250, 252, 0.92);
+      --bg-panel-dark: rgba(18, 28, 45, 0.88);
+      --text-main: #102033;
+      --text-muted: #4a607a;
+      --accent: #1d6fa5;
+      --accent-2: #2e8b75;
+      --warn: #b45309;
+      --border: rgba(16, 32, 51, 0.14);
+      --shadow: 0 12px 32px rgba(10, 22, 38, 0.18);
+      --radius: 14px;
+      --font-sans: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: #cfe8f7;
+      color: var(--text-main);
+      user-select: none;
+    }
+
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+
+    #stage:active {
+      cursor: grabbing;
+    }
+
+    /* Top bar */
+    .topbar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .topbar > * {
+      pointer-events: auto;
+    }
+
+    .brand-card {
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 16px;
+      box-shadow: var(--shadow);
+      max-width: 460px;
+    }
+
+    .brand-card h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge-source {
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+    }
+
+    .brand-card p {
+      margin: 4px 0 0;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    .time-controls {
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .time-group-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      padding-left: 4px;
+    }
+
+    .btn {
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 7px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn:hover {
+      background: #f0f7fc;
+      border-color: var(--accent);
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      box-shadow: 0 4px 12px rgba(29, 111, 165, 0.3);
+    }
+
+    .btn.secondary.active {
+      background: var(--accent-2);
+      border-color: var(--accent-2);
+    }
+
+    /* Left dock: Location, Day/Night, Legend, Navigation */
+    .left-dock {
+      position: fixed;
+      top: 96px;
+      left: 14px;
+      bottom: 14px;
+      width: 312px;
+      max-width: calc(100vw - 28px);
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-right: 2px;
+      pointer-events: none;
+    }
+
+    .left-dock > * {
+      pointer-events: auto;
+    }
+
+    .panel {
+      background: var(--bg-panel);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel-title {
+      margin: 0 0 8px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .sub-note {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+      margin-top: 6px;
+    }
+
+    .tag-illustrative {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #92400e;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+
+    .tag-source {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: #065f46;
+      background: #d1fae5;
+      border: 1px solid #6ee7b7;
+      padding: 1px 6px;
+      border-radius: 6px;
+    }
+
+    .field-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+
+    .field-row label {
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    select, input[type="text"], input[type="number"] {
+      font-family: inherit;
+      font-size: 0.82rem;
+      padding: 6px 9px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text-main);
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .btn-sm {
+      padding: 5px 9px;
+      font-size: 0.76rem;
+      border-radius: 8px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 0.78rem;
+      line-height: 1.35;
+      margin-bottom: 7px;
+    }
+
+    .legend-line {
+      width: 28px;
+      height: 14px;
+      flex-shrink: 0;
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+    }
+
+    .line-solid {
+      width: 100%;
+      height: 3px;
+      background: #0284c7;
+      position: relative;
+    }
+
+    .line-solid::after {
+      content: "▶";
+      position: absolute;
+      right: -4px;
+      top: -6px;
+      font-size: 10px;
+      color: #0284c7;
+    }
+
+    .line-dashed {
+      width: 100%;
+      border-top: 3px dashed #0d9488;
+      position: relative;
+    }
+
+    .line-dashed::after {
+      content: "▸";
+      position: absolute;
+      right: -3px;
+      top: -9px;
+      font-size: 11px;
+      color: #0d9488;
+    }
+
+    .line-dotted {
+      width: 100%;
+      border-top: 3px dotted #7c3aed;
+      position: relative;
+    }
+
+    .line-dotted::after {
+      content: "▸";
+      position: absolute;
+      right: -3px;
+      top: -9px;
+      font-size: 11px;
+      color: #7c3aed;
+    }
+
+    /* Right inspector & relationships panel */
+    .right-dock {
+      position: fixed;
+      top: 96px;
+      right: 14px;
+      bottom: 14px;
+      width: 340px;
+      max-width: calc(100vw - 28px);
+      z-index: 18;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      padding-left: 2px;
+      pointer-events: none;
+    }
+
+    .right-dock > * {
+      pointer-events: auto;
+    }
+
+    .rel-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      margin-bottom: 7px;
+      background: rgba(255, 255, 255, 0.85);
+      font-size: 0.79rem;
+    }
+
+    .rel-card.active-rel {
+      border-color: var(--accent);
+      background: #eff6ff;
+    }
+
+    .rel-formula {
+      font-weight: 700;
+      color: #0f2942;
+      margin-bottom: 3px;
+    }
+
+    .rel-meta {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    /* Indoor overlay banner */
+    .indoor-banner {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      background: var(--bg-panel-dark);
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      display: none;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.86rem;
+    }
+
+    .indoor-banner.visible {
+      display: flex;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: rgba(16, 32, 51, 0.08);
+    }
+
+    .details-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    @media (max-width: 960px) {
+      .left-dock, .right-dock {
+        position: static;
+        width: 100%;
+        max-width: 100%;
+        bottom: auto;
+      }
+      body {
+        overflow: auto;
+      }
+      #stage {
+        position: relative;
+        height: 62vh;
+      }
+      .topbar {
+        position: relative;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 10px;
+      }
+      .mobile-stack {
+        padding: 0 10px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage" aria-label="3D 低多邊形水循環與寵物旅館學習地圖"></canvas>
+
+  <header class="topbar">
+    <div class="brand-card">
+      <h1>
+        <span id="map-title">水循環 3D 低多邊形學習地圖</span>
+        <span class="badge-source">課堂示例＋寵物旅館基準</span>
+      </h1>
+      <p id="map-subtitle">拖曳旋轉、滾輪縮放、點擊地標查看說明；支援 07:00／13:00／21:00 時段切換與室內場景進出。</p>
+    </div>
+
+    <div class="time-controls" role="group" aria-label="時間預設與視角控制">
+      <span class="time-group-label">時段預設：</span>
+      <button type="button" class="btn active" id="btn-time-0700" data-time="07:00">07:00 早晨</button>
+      <button type="button" class="btn" id="btn-time-1300" data-time="13:00">13:00 日間</button>
+      <button type="button" class="btn" id="btn-time-2100" data-time="21:00">21:00 夜晚</button>
+      <span class="status-pill" id="daynight-badge">日照：判定中</span>
+    </div>
+  </header>
+
+  <div class="mobile-stack">
+    <aside class="left-dock">
+      <section class="panel" aria-label="鏡頭與室內外導覽">
+        <h2 class="panel-title">鏡頭與場景導覽</h2>
+        <div class="btn-row" style="margin-bottom: 8px;">
+          <button type="button" class="btn btn-sm" id="btn-rot-left">↺ 左轉</button>
+          <button type="button" class="btn btn-sm" id="btn-rot-right">↻ 右轉</button>
+          <button type="button" class="btn btn-sm" id="btn-zoom-in">＋ 放大</button>
+          <button type="button" class="btn btn-sm" id="btn-zoom-out">－ 縮小</button>
+          <button type="button" class="btn btn-sm" id="btn-reset-cam">重設視角</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm secondary" id="btn-enter-cat">進入貓咪旅館室內</button>
+          <button type="button" class="btn btn-sm secondary" id="btn-enter-dog">進入狗狗旅館室內</button>
+          <button type="button" class="btn btn-sm" id="btn-exit-indoor" style="display:none;">返回戶外地圖</button>
+        </div>
+        <p class="sub-note" id="scene-mode-note">目前場景：戶外連續陸地與水域地圖（低多邊形 Low-Poly）。</p>
+      </section>
+
+      <section class="panel" aria-label="位置與晝夜設定">
+        <h2 class="panel-title">位置與晝夜判定</h2>
+        <div class="field-row">
+          <label for="location-select">所在位置（用於自動日出／日落推算）</label>
+          <select id="location-select">
+            <option value="auto">自動偵測位置（若拒絕或不可用則改手動）</option>
+            <option value="taipei">臺灣・臺北（北緯 25.03°）</option>
+            <option value="tokyo">日本・東京（北緯 35.68°）</option>
+            <option value="sydney">澳洲・雪梨（南緯 33.87°）</option>
+            <option value="reykjavik">冰島・雷克雅維克（北緯 64.15°）</option>
+            <option value="custom">自訂緯度／經度</option>
+          </select>
+        </div>
+        <div id="custom-coords-box" class="details-grid" style="display:none; margin-bottom:8px;">
+          <div class="field-row" style="margin:0;">
+            <label for="custom-lat">緯度 (Lat)</label>
+            <input type="number" id="custom-lat" step="0.1" value="24.15" />
+          </div>
+          <div class="field-row" style="margin:0;">
+            <label for="custom-lon">經度 (Lon)</label>
+            <input type="number" id="custom-lon" step="0.1" value="120.68" />
+          </div>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-sm" id="btn-apply-location">套用位置與日照</button>
+          <button type="button" class="btn btn-sm" id="btn-toggle-night-override">切換日夜燈光測試</button>
+        </div>
+        <p class="sub-note" id="location-status">尚未進行定位；未提供精確座標，預設以所選時段／太陽高度同步日夜燈光。</p>
+      </section>
+
+      <section class="panel" aria-label="箭頭與狀態圖例">
+        <h2 class="panel-title">教學關係與狀態圖例</h2>
+        <div class="legend-item">
+          <span class="legend-line"><span class="line-solid"></span></span>
+          <div><strong>實線箭頭（水循環路徑）</strong>：依課堂示例 1～4 呈現水體蒸發、凝結成雲、降水與河川回流海洋。</div>
+        </div>
+        <div class="legend-item">
+          <span class="legend-line"><span class="line-dashed"></span></span>
+          <div><strong>虛線箭頭（地面移動路線）</strong>：連接中央服務中心、貓咪旅館、狗狗旅館與寵物遊樂區的陸地路徑。</div>
+        </div>
+        <div class="legend-item">
+          <span class="legend-line"><span class="line-dotted"></span></span>
+          <div><strong>點線箭頭（設施／角色關係）</strong>：表示服務、住宿、活動引導或夜間休息關係。</div>
+        </div>
+        <div class="legend-item" style="margin-bottom:0;">
+          <span class="tag-source">課堂示例</span>
+          <span class="tag-illustrative">示意延伸</span>
+          <span style="font-size:0.74rem; color:var(--text-muted);">清楚區分教材原文與旅館／時段設計。</span>
+        </div>
+      </section>
+    </aside>
+
+    <aside class="right-dock">
+      <section class="panel" aria-label="地標資訊面板">
+        <h2 class="panel-title">
+          <span>地標與設施資訊</span>
+          <span id="inspector-badge" class="tag-source">教材地標</span>
+        </h2>
+        <div id="inspector-content">
+          <p style="margin:0 0 6px; font-weight:700; font-size:0.95rem;">請點擊 3D 地圖中的任意地標或建築</p>
+          <p class="sub-note" style="margin:0;">你可以點擊「海洋與海面」、「高空雲層區」、「河川流域」、「中央服務中心」、「貓咪旅館」、「狗狗旅館」或「寵物遊樂區」查看詳細說明；進入貓咪或狗狗旅館後也可點擊室內物件。</p>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="目前時段狀態與夜間休息設定">
+        <h2 class="panel-title">
+          <span id="time-summary-title">07:00 早晨狀態</span>
+          <span class="tag-illustrative">時段示意</span>
+        </h2>
+        <p id="time-summary-desc" class="sub-note" style="margin:0 0 8px; color:var(--text-main);"></p>
+        <div class="field-row" style="margin-bottom:6px;">
+          <label for="rest-actor-select">夜間休息角色（可替換設定）</label>
+          <select id="rest-actor-select">
+            <option value="cat_guest">入住貓咪（貓咪旅館室內軟墊臥姿）</option>
+            <option value="dog_guest">入住狗狗（狗狗旅館室內木床趴臥）</option>
+            <option value="both_pets">貓咪與狗狗（各自於室內休息區靜臥）</option>
+          </select>
+        </div>
+        <div class="field-row" style="margin-bottom:0;">
+          <label for="rest-pose-select">夜間休息動作／姿態</label>
+          <select id="rest-pose-select">
+            <option value="curl_sleep">蜷曲閉眼休息（燈光調暗／夜燈亮起）</option>
+            <option value="loaf_rest">安靜伏臥守夜（低亮度琥珀夜燈）</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="教學關係列表">
+        <h2 class="panel-title">教學關係（方向箭頭＋動詞）</h2>
+        <div id="relationships-list"></div>
+      </section>
+    </aside>
+  </div>
+
+  <div class="indoor-banner" id="indoor-banner">
+    <span id="indoor-banner-text">目前位於室內場景</span>
+    <button type="button" class="btn btn-sm" id="btn-banner-exit">返回戶外地圖</button>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. 可替換設定與內容模型（Configuration & Content Model）
+     *    將地圖標題、位置座標、顏色材質、時段狀態、夜間休息與教學關係集中管理，
+     *    方便在不改動互動與渲染核心的情況下替換內容。
+     * =========================================================================
+     */
+    const CONFIG = {
+      title: "水循環 3D 低多邊形學習地圖",
+      subtitle: "拖曳旋轉、滾輪縮放、點擊地標查看說明；支援 07:00／13:00／21:00 時段切換與室內場景進出。",
+      // 連續陸地與水域範圍（非浮島）
+      world: {
+        groundWidth: 86,
+        groundDepth: 68,
+        pathWidth: 2.3
+      },
+      // 視覺風格與低多邊形調色盤（可替換）
+      palette: {
+        skyDay: 0xcbe8f8,
+        skyMorning: 0xfde2c4,
+        skyNight: 0x0d1b2a,
+        fogDay: 0xcbe8f8,
+        fogNight: 0x0d1b2a,
+        landGrass: 0x7ab86b,
+        landHill: 0x5d9c59,
+        landSand: 0xe6d39a,
+        seaWater: 0x2589bd,
+        riverWater: 0x38a3d8,
+        sunColor: 0xfff3b0,
+        cloudColor: 0xf8fafc,
+        cloudRainColor: 0x94a3b8,
+        serviceWall: 0xf4efe6,
+        serviceRoof: 0xc86d51,
+        catWall: 0xfff1e6,
+        catRoof: 0xd9829b,
+        dogWall: 0xeef6fb,
+        dogRoof: 0x4a7c9b,
+        playAccent: 0xeab308,
+        warmLamp: 0xffb703
+      },
+      // 四大功能區與水循環地標位置（可調整參數）
+      layout: {
+        sea:     { x: -24, z: 16,  radius: 14 },
+        river:   { x: 4,   z: 10,  length: 26 },
+        clouds:  { x: -10, z: -12, y: 15.5 },
+        service: { x: -4,  z: -6,  w: 6.6, d: 5.2, h: 3.4 },
+        catHotel:{ x: -17, z: -7,  w: 6.4, d: 5.4, h: 3.3 },
+        dogHotel:{ x: 10,  z: -6,  w: 6.8, d: 5.4, h: 3.4 },
+        playArea:{ x: 14,  z: 13,  w: 8.5, d: 7.5 }
+      },
+      // 位置預設（用於日出／日落時間推算）
+      locationsPreset: {
+        taipei:   { name: "臺灣・臺北", lat: 25.033, lon: 121.565, tzOffset: 8 },
+        tokyo:    { name: "日本・東京", lat: 35.676, lon: 139.650, tzOffset: 9 },
+        sydney:   { name: "澳洲・雪梨", lat: -33.868, lon: 151.209, tzOffset: 10 },
+        reykjavik:{ name: "冰島・雷克雅維克", lat: 64.146, lon: -21.942, tzOffset: 0 }
+      },
+      // 夜間休息設定（可獨立替換 actor、position 與 action）
+      nightRest: {
+        actor: "cat_guest",
+        pose: "curl_sleep",
+        positions: {
+          cat_guest: { x: -1.8, y: 0.45, z: -0.8 },
+          dog_guest: { x: 1.8, y: 0.45, z: -0.6 }
+        }
+      }
+    };
+
+    const CONTENT_MODEL = {
+      title: CONFIG.title,
+      source_summary: "課堂示例說明水循環四步驟：1.太陽加熱海面使部分海水蒸發成水蒸氣；2.水蒸氣上升冷卻凝結成小水滴形成雲；3.雲中水滴增大以降水形式落地，部分雨水匯入河川；4.河川把水帶回海洋。另結合寵物旅館基準設計四個相連陸地區域與室內視角。",
+      locations: [
+        {
+          id: "sea_surface",
+          name: "海洋與海面",
+          origin: "source",
+          category: "水循環核心地標",
+          description: "課堂示例第 1 步與第 4 步場域：太陽加熱海面，部分海水蒸發成水蒸氣；河川最終也會把水帶回海洋。",
+          focusPos: [-22, 5, 16],
+          camOffset: [12, 11, 16]
+        },
+        {
+          id: "cloud_zone",
+          name: "高空雲層與降水區",
+          origin: "source",
+          category: "水循環核心地標",
+          description: "課堂示例第 2 步與第 3 步場域：水蒸氣上升冷卻後凝結成小水滴形成雲；雲中的水滴增大後以降水形式落地。",
+          focusPos: [-10, 14, -10],
+          camOffset: [14, 10, 18]
+        },
+        {
+          id: "river_basin",
+          name: "河川流域",
+          origin: "source",
+          category: "水循環核心地標",
+          description: "課堂示例第 3 步與第 4 步場域：降水落地後，部分雨水匯入河川，再由河川把水帶回海洋。",
+          focusPos: [4, 4, 10],
+          camOffset: [12, 10, 14]
+        },
+        {
+          id: "service_center",
+          name: "中央服務中心",
+          origin: "illustrative",
+          category: "四大功能區（示意延伸）",
+          description: "寵物旅館基準四大功能區之一，透過陸地步道與貓咪旅館、狗狗旅館及遊樂區相連（非教材原文，屬旅館基準設計）。",
+          focusPos: [-4, 3, -6],
+          camOffset: [10, 8, 12]
+        },
+        {
+          id: "cat_hotel",
+          name: "貓咪旅館",
+          origin: "illustrative",
+          category: "四大功能區・可進入室內",
+          description: "寵物旅館基準四大功能區之一，支援點擊「進入貓咪旅館室內」切換室內視角並檢視休息與照護空間。",
+          focusPos: [-17, 3, -7],
+          camOffset: [9, 8, 11],
+          canEnterIndoor: true
+        },
+        {
+          id: "dog_hotel",
+          name: "狗狗旅館",
+          origin: "illustrative",
+          category: "四大功能區・可進入室內",
+          description: "寵物旅館基準四大功能區之一，支援點擊「進入狗狗旅館室內」切換室內視角並檢視室內設施。",
+          focusPos: [10, 3, -6],
+          camOffset: [9, 8, 11],
+          canEnterIndoor: true
+        },
+        {
+          id: "pet_play_area",
+          name: "寵物遊樂區",
+          origin: "illustrative",
+          category: "四大功能區（示意延伸）",
+          description: "寵物旅館基準四大功能區之一，位於河川與步道旁的戶外活動場地，隨不同時段呈現日間活動或夜間靜態。",
+          focusPos: [14, 3, 13],
+          camOffset: [11, 9, 13]
+        }
+      ],
+      roles: [
+        { id: "sun_heat", name: "太陽熱能", origin: "source", roleType: "自然作用力" },
+        { id: "water_vapor", name: "水蒸氣與雲滴", origin: "source", roleType: "水體狀態" },
+        { id: "rain_river", name: "降水與河川水流", origin: "source", roleType: "水體流動" },
+        { id: "staff_host", name: "服務人員（示意）", origin: "illustrative", roleType: "旅館角色" },
+        { id: "cat_guest", name: "貓咪住客（示意）", origin: "illustrative", roleType: "寵物角色" },
+        { id: "dog_guest", name: "狗狗住客（示意）", origin: "illustrative", roleType: "寵物角色" }
+      ],
+      relationships: [
+        {
+          id: "rel_step1",
+          from: "sea_surface",
+          to: "cloud_zone",
+          verb: "蒸發上升為水蒸氣",
+          kind: "route",
+          time: "all",
+          source_note: "課堂示例第 1～2 步：太陽加熱海面，部分海水蒸發成水蒸氣並上升冷卻凝結成雲。"
+        },
+        {
+          id: "rel_step2",
+          from: "cloud_zone",
+          to: "river_basin",
+          verb: "降水落地匯入河川",
+          kind: "route",
+          time: "13:00",
+          source_note: "課堂示例第 3 步：雲中的水滴增大後以降水形式落地，部分雨水匯入河川。"
+        },
+        {
+          id: "rel_step3",
+          from: "river_basin",
+          to: "sea_surface",
+          verb: "帶回海洋",
+          kind: "route",
+          time: "all",
+          source_note: "課堂示例第 4 步：河川把水帶回海洋。"
+        },
+        {
+          id: "rel_path_service_cat",
+          from: "service_center",
+          to: "cat_hotel",
+          verb: "引導前往住宿",
+          kind: "sequence",
+          time: "07:00",
+          source_note: "旅館基準示意：連接中央服務中心與貓咪旅館的地面步道。"
+        },
+        {
+          id: "rel_path_service_dog_play",
+          from: "service_center",
+          to: "pet_play_area",
+          verb: "引導戶外活動",
+          kind: "sequence",
+          time: "13:00",
+          source_note: "旅館基準示意：連接服務中心、狗狗旅館與寵物遊樂區的地面路徑。"
+        },
+        {
+          id: "rel_night_rest",
+          from: "pet_play_area",
+          to: "cat_hotel",
+          verb: "返回室內休息",
+          kind: "interaction",
+          time: "21:00",
+          source_note: "旅館基準示意（21:00）：夜間結束戶外活動，回到旅館室內休息。"
+        }
+      ],
+      time_views: {
+        "07:00": {
+          label: "07:00 早晨",
+          summary: "【示意時段】晨光初升，海面開始受熱蒸發上升，河川穩定流向海洋；旅館步道開啟晨間引導，貓咪與狗狗準備從夜間休息轉入晨間狀態。",
+          evapRate: 0.75,
+          rainRate: 0.2,
+          riverSpeed: 1.0,
+          playActive: false,
+          nightLights: false,
+          activeRels: ["rel_step1", "rel_step3", "rel_path_service_cat"]
+        },
+        "13:00": {
+          label: "13:00 日間",
+          summary: "【示意時段】日照充足，海水蒸發旺盛、雲層水滴增大並以降水匯入河川；戶外遊樂區活動最為活躍，步道與水循環路徑皆清晰呈現。",
+          evapRate: 1.35,
+          rainRate: 1.0,
+          riverSpeed: 1.45,
+          playActive: true,
+          nightLights: false,
+          activeRels: ["rel_step1", "rel_step2", "rel_step3", "rel_path_service_dog_play"]
+        },
+        "21:00": {
+          label: "21:00 夜晚",
+          summary: "【示意時段】夜幕降臨，遊樂區轉為靜態，旅館與步道夜間照明亮起；河川持續將水帶回海洋，選定休息角色於室內安靜休息。",
+          evapRate: 0.3,
+          rainRate: 0.1,
+          riverSpeed: 0.8,
+          playActive: false,
+          nightLights: true,
+          activeRels: ["rel_step3", "rel_night_rest"]
+        }
+      }
+    };
+
+    /**
+     * =========================================================================
+     * 2. 離線可用的輕量 3D 低多邊形軟體光柵／投影引擎（Zero-CDN Self-Contained）
+     *    不依賴外部 CDN 或網路資源，直接於 <canvas> 進行 3D 頂點變換、背面剔除、
+     *    面法線漫反射光照、陰影投影、射線點擊偵測與室內場景切換。
+     * =========================================================================
+     */
+    const canvas = document.getElementById("stage");
+    const ctx = canvas.getContext("2d");
+
+    const state = {
+      timePreset: "07:00",
+      sceneMode: "outdoor", // "outdoor" | "indoor_cat" | "indoor_dog"
+      selectedId: "sea_surface",
+      locationMode: "auto",
+      customLat: 24.15,
+      customLon: 120.68,
+      resolvedCoords: null,
+      isNight: false,
+      manualNightOverride: null, // null | true | false
+      camera: {
+        yaw: 0.58,
+        pitch: 0.56,
+        distance: 46,
+        target: [0, 2.5, 2],
+        indoorYaw: 0.45,
+        indoorPitch: 0.42,
+        indoorDist: 10.5
+      },
+      pointer: {
+        dragging: false,
+        lastX: 0,
+        lastY: 0,
+        downX: 0,
+        downY: 0
+      },
+      simTime: 0,
+      rainDrops: [],
+      vaporParticles: []
+    };
+
+    // 初始化水蒸氣與雨滴粒子
+    for (let i = 0; i < 36; i++) {
+      state.vaporParticles.push({
+        t: Math.random(),
+        ox: (Math.random() - 0.5) * 9,
+        oz: (Math.random() - 0.5) * 8,
+        size: 0.25 + Math.random() * 0.25
+      });
+    }
+    for (let i = 0; i < 48; i++) {
+      state.rainDrops.push({
+        t: Math.random(),
+        ox: (Math.random() - 0.5) * 11,
+        oz: (Math.random() - 0.5) * 8
+      });
+    }
+
+    // 向量與矩陣輔助函式
+    function v3(x, y, z) { return [x, y, z]; }
+    function add3(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]]; }
+    function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
+    function scale3(a, s) { return [a[0] * s, a[1] * s, a[2] * s]; }
+    function dot3(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+    function cross3(a, b) {
+      return [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0]
+      ];
+    }
+    function norm3(a) {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    }
+
+    function hexToRgb(hex) {
+      return [
+        (hex >> 16) & 255,
+        (hex >> 8) & 255,
+        hex & 255
+      ];
+    }
+
+    function shadeRgb(rgb, factor, emissiveRgb = [0, 0, 0]) {
+      const r = Math.max(0, Math.min(255, Math.round(rgb[0] * factor + emissiveRgb[0])));
+      const g = Math.max(0, Math.min(255, Math.round(rgb[1] * factor + emissiveRgb[1])));
+      const b = Math.max(0, Math.min(255, Math.round(rgb[2] * factor + emissiveRgb[2])));
+      return `rgb(${r},${g},${b})`;
+    }
+
+    // 建立低多邊形幾何體（回傳三角形面陣列 [{ pts: [[x,y,z],[x,y,z],[x,y,z]], colorHex, emissiveHex, pickId }]）
+    function makeBoxTris(cx, cy, cz, w, h, d, colorHex, pickId = null, emissiveHex = 0x000000) {
+      const x0 = cx - w / 2, x1 = cx + w / 2;
+      const y0 = cy - h / 2, y1 = cy + h / 2;
+      const z0 = cz - d / 2, z1 = cz + d / 2;
+      const p000 = [x0, y0, z0], p100 = [x1, y0, z0], p110 = [x1, y1, z0], p010 = [x0, y1, z0];
+      const p001 = [x0, y0, z1], p101 = [x1, y0, z1], p111 = [x1, y1, z1], p011 = [x0, y1, z1];
+      const quads = [
+        [p001, p101, p111, p011], // front +z
+        [p100, p000, p010, p110], // back -z
+        [p101, p100, p110, p111], // right +x
+        [p000, p001, p011, p010], // left -x
+        [p011, p111, p110, p010], // top +y
+        [p000, p100, p101, p001]  // bottom -y
+      ];
+      const tris = [];
+      for (const q of quads) {
+        tris.push({ pts: [q[0], q[1], q[2]], colorHex, emissiveHex, pickId });
+        tris.push({ pts: [q[0], q[2], q[3]], colorHex, emissiveHex, pickId });
+      }
+      return tris;
+    }
+
+    function makePyramidRoofTris(cx, baseY, cz, w, h, d, colorHex, pickId = null) {
+      const x0 = cx - w / 2, x1 = cx + w / 2;
+      const z0 = cz - d / 2, z1 = cz + d / 2;
+      const apex = [cx, baseY + h, cz];
+      const b00 = [x0, baseY, z0], b10 = [x1, baseY, z0], b11 = [x1, baseY, z1], b01 = [x0, baseY, z1];
+      return [
+        { pts: [b01, b11, apex], colorHex, emissiveHex: 0, pickId },
+        { pts: [b11, b10, apex], colorHex, emissiveHex: 0, pickId },
+        { pts: [b10, b00, apex], colorHex, emissiveHex: 0, pickId },
+        { pts: [b00, b01, apex], colorHex, emissiveHex: 0, pickId }
+      ];
+    }
+
+    function makeLowPolySphereTris(cx, cy, cz, r, segs, colorHex, pickId = null, emissiveHex = 0) {
+      const tris = [];
+      for (let iy = 0; iy < segs; iy++) {
+        const v0 = iy / segs;
+        const v1 = (iy + 1) / segs;
+        const phi0 = v0 * Math.PI;
+        const phi1 = v1 * Math.PI;
+        for (let ix = 0; ix < segs * 2; ix++) {
+          const u0 = ix / (segs * 2);
+          const u1 = (ix + 1) / (segs * 2);
+          const th0 = u0 * Math.PI * 2;
+          const th1 = u1 * Math.PI * 2;
+
+          const pt = (phi, th) => [
+            cx + r * Math.sin(phi) * Math.cos(th),
+            cy + r * Math.cos(phi),
+            cz + r * Math.sin(phi) * Math.sin(th)
+          ];
+          const a = pt(phi0, th0), b = pt(phi1, th0), c = pt(phi1, th1), d = pt(phi0, th1);
+          tris.push({ pts: [a, b, c], colorHex, emissiveHex, pickId });
+          tris.push({ pts: [a, c, d], colorHex, emissiveHex, pickId });
+        }
+      }
+      return tris;
+    }
+
+    // 建構帶有方向箭頭桿與箭頭錐的 3D 關係指示器
+    function make3DArrowTris(pStart, pEnd, colorHex, kind = "route") {
+      const dir = sub3(pEnd, pStart);
+      const len = Math.hypot(dir[0], dir[1], dir[2]) || 1;
+      const u = norm3(dir);
+      const upRef = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const side = norm3(cross3(u, upRef));
+      const ortho = norm3(cross3(side, u));
+
+      const shaftLen = Math.max(0.4, len - 1.3);
+      const shaftEnd = add3(pStart, scale3(u, shaftLen));
+      const radius = kind === "route" ? 0.22 : 0.16;
+      const headR = kind === "route" ? 0.56 : 0.44;
+      const tris = [];
+
+      // 實線：完整柱體；虛線／點線：分段方塊呈現不同線型
+      const segments = kind === "route" ? 1 : (kind === "sequence" ? 4 : 6);
+      for (let s = 0; s < segments; s++) {
+        if (kind === "sequence" && s % 2 === 1) continue;
+        if (kind === "interaction" && s % 2 === 1) continue;
+        const t0 = s / segments;
+        const t1 = (s + (kind === "route" ? 1 : 0.65)) / segments;
+        const a0 = add3(pStart, scale3(u, shaftLen * t0));
+        const a1 = add3(pStart, scale3(u, shaftLen * t1));
+
+        const c00 = add3(add3(a0, scale3(side, -radius)), scale3(ortho, -radius));
+        const c10 = add3(add3(a0, scale3(side, radius)), scale3(ortho, -radius));
+        const c11 = add3(add3(a0, scale3(side, radius)), scale3(ortho, radius));
+        const c01 = add3(add3(a0, scale3(side, -radius)), scale3(ortho, radius));
+
+        const d00 = add3(add3(a1, scale3(side, -radius)), scale3(ortho, -radius));
+        const d10 = add3(add3(a1, scale3(side, radius)), scale3(ortho, -radius));
+        const d11 = add3(add3(a1, scale3(side, radius)), scale3(ortho, radius));
+        const d01 = add3(add3(a1, scale3(side, -radius)), scale3(ortho, radius));
+
+        const quads = [
+          [c00, d00, d10, c10],
+          [c10, d10, d11, c11],
+          [c11, d11, d01, c01],
+          [c01, d01, d00, c00],
+          [d00, d10, d11, d01]
+        ];
+        for (const q of quads) {
+          tris.push({ pts: [q[0], q[1], q[2]], colorHex, emissiveHex: 0x102030, pickId: null });
+          tris.push({ pts: [q[0], q[2], q[3]], colorHex, emissiveHex: 0x102030, pickId: null });
+        }
+      }
+
+      // 箭頭錐體
+      const h00 = add3(add3(shaftEnd, scale3(side, -headR)), scale3(ortho, -headR));
+      const h10 = add3(add3(shaftEnd, scale3(side, headR)), scale3(ortho, -headR));
+      const h11 = add3(add3(shaftEnd, scale3(side, headR)), scale3(ortho, headR));
+      const h01 = add3(add3(shaftEnd, scale3(side, -headR)), scale3(ortho, headR));
+      const tip = pEnd;
+
+      const coneQuads = [[h00, h10, tip], [h10, h11, tip], [h11, h01, tip], [h01, h00, tip]];
+      for (const cq of coneQuads) {
+        tris.push({ pts: cq, colorHex, emissiveHex: 0x183048, pickId: null });
+      }
+
+      return tris;
+    }
+
+    // 建構戶外連續陸地、海洋、河川、雲層與四大功能區場景
+    function buildOutdoorScene(tv) {
+      const tris = [];
+      const labels = [];
+      const p = CONFIG.palette;
+      const L = CONFIG.layout;
+
+      // 1. 連續陸地基底（非浮島）
+      tris.push(...makeBoxTris(0, -1.2, 0, CONFIG.world.groundWidth, 2.4, CONFIG.world.groundDepth, p.landGrass, null));
+
+      // 2. 低多邊形山丘與海岸沙灘過渡
+      tris.push(...makeBoxTris(-14, 0.3, -18, 22, 1.2, 14, p.landHill, null));
+      tris.push(...makeBoxTris(16, 0.4, -17, 24, 1.5, 14, p.landHill, null));
+      tris.push(...makeBoxTris(-13, -0.35, 16, 20, 0.3, 18, p.landSand, null));
+
+      // 3. 海洋與海面（教材步驟 1 與步驟 4）
+      const seaBob = Math.sin(state.simTime * 2.1) * 0.12;
+      tris.push(...makeBoxTris(L.sea.x, -0.35 + seaBob, L.sea.z, 26, 0.7, 24, p.seaWater, "sea_surface"));
+      labels.push({
+        id: "sea_surface",
+        pos: [L.sea.x + 2, 2.2 + seaBob, L.sea.z + 4],
+        title: "海洋與海面",
+        sub: `蒸發強度 ${Math.round(tv.evapRate * 100)}%`
+      });
+
+      // 4. 河川流域（教材步驟 3 與步驟 4：雨水匯入河川，河川帶回海洋）
+      const riverSegments = 10;
+      for (let i = 0; i < riverSegments; i++) {
+        const u = i / riverSegments;
+        const rx = 11 - u * 16 + Math.sin(u * Math.PI * 2 + state.simTime * tv.riverSpeed) * 1.4;
+        const rz = -1 + u * 17;
+        tris.push(...makeBoxTris(rx, -0.25, rz, 3.2, 0.35, 3.2, p.riverWater, "river_basin"));
+      }
+      labels.push({
+        id: "river_basin",
+        pos: [4, 2.4, 9],
+        title: "河川流域",
+        sub: "匯集雨水 → 帶回海洋"
+      });
+
+      // 5. 高空雲層與降水區（教材步驟 2 與步驟 3）
+      const cloudColor = tv.rainRate > 0.5 ? p.cloudRainColor : p.cloudColor;
+      const cloudDriftX = Math.sin(state.simTime * 0.6) * 1.2;
+      const cx = L.clouds.x + cloudDriftX;
+      const cy = L.clouds.y;
+      const cz = L.clouds.z;
+      tris.push(...makeLowPolySphereTris(cx - 2.2, cy, cz, 2.2, 5, cloudColor, "cloud_zone"));
+      tris.push(...makeLowPolySphereTris(cx, cy + 0.7, cz + 0.3, 2.7, 5, cloudColor, "cloud_zone"));
+      tris.push(...makeLowPolySphereTris(cx + 2.3, cy - 0.1, cz - 0.2, 2.1, 5, cloudColor, "cloud_zone"));
+      labels.push({
+        id: "cloud_zone",
+        pos: [cx, cy + 3.4, cz],
+        title: "高空雲層與降水區",
+        sub: tv.rainRate > 0.5 ? "凝結增大・降水中" : "水蒸氣冷卻凝結成雲"
+      });
+
+      // 太陽（受日夜與時段影響）
+      const sunY = state.isNight ? -6 : (state.timePreset === "13:00" ? 21 : 12);
+      const sunX = state.timePreset === "07:00" ? -24 : (state.timePreset === "13:00" ? 2 : 24);
+      if (!state.isNight) {
+        tris.push(...makeLowPolySphereTris(sunX, sunY, -22, 3.1, 5, p.sunColor, null, 0x332800));
+      } else {
+        // 夜間月亮示意
+        tris.push(...makeLowPolySphereTris(22, 18, -22, 2.2, 5, 0xf1f5f9, null, 0x1e293b));
+      }
+
+      // 水蒸氣上升粒子（海面 -> 雲層）
+      const activeVaporCount = Math.min(state.vaporParticles.length, Math.round(14 + tv.evapRate * 16));
+      for (let i = 0; i < activeVaporCount; i++) {
+        const vp = state.vaporParticles[i];
+        const prog = (vp.t + state.simTime * 0.18 * tv.evapRate) % 1;
+        const vx = L.sea.x + 4 + vp.ox * 0.7 + prog * 8;
+        const vy = 0.4 + prog * (cy - 1.2);
+        const vz = L.sea.z - 5 + vp.oz * 0.7 - prog * 18;
+        tris.push(...makeLowPolySphereTris(vx, vy, vz, vp.size, 3, 0xe0f2fe, null, 0x102838));
+      }
+
+      // 降水雨滴（雲層 -> 地面與河川）
+      const activeRainCount = Math.min(state.rainDrops.length, Math.round(6 + tv.rainRate * 38));
+      for (let i = 0; i < activeRainCount; i++) {
+        const rd = state.rainDrops[i];
+        const prog = (rd.t + state.simTime * 1.15) % 1;
+        const rx = cx + 3 + rd.ox;
+        const ry = (cy - 1.2) * (1 - prog) + 0.3;
+        const rz = cz + 6 + rd.oz;
+        tris.push(...makeBoxTris(rx, ry, rz, 0.14, 0.75, 0.14, 0x7dd3fc, null));
+      }
+
+      // 6. 四大功能區建築與設施（可配置位置與尺寸）
+      const lampEmissive = state.isNight ? 0x553800 : 0x000000;
+
+      // (a) 中央服務中心
+      tris.push(...makeBoxTris(L.service.x, L.service.h / 2, L.service.z, L.service.w, L.service.h, L.service.d, p.serviceWall, "service_center", lampEmissive));
+      tris.push(...makePyramidRoofTris(L.service.x, L.service.h, L.service.z, L.service.w + 0.8, 2.2, L.service.d + 0.8, p.serviceRoof, "service_center"));
+      labels.push({
+        id: "service_center",
+        pos: [L.service.x, L.service.h + 3.2, L.service.z],
+        title: "中央服務中心",
+        sub: "四大功能區之一（示意）"
+      });
+
+      // (b) 貓咪旅館（可進入室內）
+      tris.push(...makeBoxTris(L.catHotel.x, L.catHotel.h / 2, L.catHotel.z, L.catHotel.w, L.catHotel.h, L.catHotel.d, p.catWall, "cat_hotel", lampEmissive));
+      tris.push(...makePyramidRoofTris(L.catHotel.x, L.catHotel.h, L.catHotel.z, L.catHotel.w + 0.8, 2.1, L.catHotel.d + 0.8, p.catRoof, "cat_hotel"));
+      labels.push({
+        id: "cat_hotel",
+        pos: [L.catHotel.x, L.catHotel.h + 3.1, L.catHotel.z],
+        title: "貓咪旅館",
+        sub: "點擊查看・可進室內"
+      });
+
+      // (c) 狗狗旅館（可進入室內）
+      tris.push(...makeBoxTris(L.dogHotel.x, L.dogHotel.h / 2, L.dogHotel.z, L.dogHotel.w, L.dogHotel.h, L.dogHotel.d, p.dogWall, "dog_hotel", lampEmissive));
+      tris.push(...makePyramidRoofTris(L.dogHotel.x, L.dogHotel.h, L.dogHotel.z, L.dogHotel.w + 0.8, 2.1, L.dogHotel.d + 0.8, p.dogRoof, "dog_hotel"));
+      labels.push({
+        id: "dog_hotel",
+        pos: [L.dogHotel.x, L.dogHotel.h + 3.1, L.dogHotel.z],
+        title: "狗狗旅館",
+        sub: "點擊查看・可進室內"
+      });
+
+      // (d) 寵物遊樂區
+      tris.push(...makeBoxTris(L.playArea.x, 0.2, L.playArea.z, L.playArea.w, 0.4, L.playArea.d, 0xfef08a, "pet_play_area"));
+      // 遊樂區跳台與障礙柱
+      tris.push(...makeBoxTris(L.playArea.x - 2.1, 0.9, L.playArea.z - 1.2, 1.4, 1.0, 1.4, p.playAccent, "pet_play_area"));
+      tris.push(...makeBoxTris(L.playArea.x + 2.2, 1.2, L.playArea.z + 1.1, 1.3, 1.6, 1.3, 0xf97316, "pet_play_area"));
+      const playBounce = tv.playActive ? Math.abs(Math.sin(state.simTime * 4)) * 0.7 : 0;
+      tris.push(...makeLowPolySphereTris(L.playArea.x, 1.0 + playBounce, L.playArea.z, 0.65, 4, 0x38bdf8, "pet_play_area"));
+      labels.push({
+        id: "pet_play_area",
+        pos: [L.playArea.x, 3.2 + playBounce, L.playArea.z],
+        title: "寵物遊樂區",
+        sub: tv.playActive ? "日間活動中" : (state.timePreset === "21:00" ? "夜間靜態" : "晨間準備")
+      });
+
+      // 7. 連接四大功能區的地面步道（陸地路徑，非浮島橋）
+      const pathColor = 0xd6c7a1;
+      // 貓咪旅館 -> 服務中心
+      tris.push(...makeBoxTris(-10.5, 0.08, -6.5, 7.6, 0.16, CONFIG.world.pathWidth, pathColor, null));
+      // 服務中心 -> 狗狗旅館
+      tris.push(...makeBoxTris(3.0, 0.08, -6.2, 7.8, 0.16, CONFIG.world.pathWidth, pathColor, null));
+      // 狗狗旅館 -> 遊樂區
+      tris.push(...makeBoxTris(12.2, 0.08, 3.5, CONFIG.world.pathWidth, 0.16, 11.5, pathColor, null));
+      // 服務中心 -> 遊樂區橫向步道
+      tris.push(...makeBoxTris(5.2, 0.08, 12.8, 13.5, 0.16, CONFIG.world.pathWidth, pathColor, null));
+
+      // 8. 教學關係 3D 方向箭頭（每條關係皆帶有方向與對應動詞）
+      const arrowCoords = {
+        rel_step1: { a: [L.sea.x + 5, 1.5, L.sea.z - 6], b: [cx - 1.5, cy - 1.5, cz + 3], color: 0x0284c7, kind: "route" },
+        rel_step2: { a: [cx + 4.5, cy - 1.5, cz + 5], b: [8.5, 1.2, 1.5], color: 0x0369a1, kind: "route" },
+        rel_step3: { a: [-4.5, 1.0, 14.5], b: [L.sea.x + 7.5, 1.0, L.sea.z + 2], color: 0x0284c7, kind: "route" },
+        rel_path_service_cat: { a: [L.service.x - 3.6, 1.2, L.service.z], b: [L.catHotel.x + 3.5, 1.2, L.catHotel.z], color: 0x0d9488, kind: "sequence" },
+        rel_path_service_dog_play: { a: [L.service.x + 3.6, 1.2, L.service.z], b: [L.playArea.x - 4.2, 1.2, L.playArea.z], color: 0x0d9488, kind: "sequence" },
+        rel_night_rest: { a: [L.playArea.x - 3.5, 1.3, L.playArea.z - 3.5], b: [L.catHotel.x + 1.5, 1.6, L.catHotel.z + 2.8], color: 0x7c3aed, kind: "interaction" }
+      };
+
+      for (const rel of CONTENT_MODEL.relationships) {
+        const ac = arrowCoords[rel.id];
+        if (!ac) continue;
+        const isHighlighted = tv.activeRels.includes(rel.id) || state.selectedId === rel.from || state.selectedId === rel.to;
+        const arrowColor = isHighlighted ? ac.color : 0x94a3b8;
+        tris.push(...make3DArrowTris(ac.a, ac.b, arrowColor, ac.kind));
+
+        const mid = [
+          (ac.a[0] + ac.b[0]) * 0.5,
+          (ac.a[1] + ac.b[1]) * 0.5 + (isHighlighted ? 1.1 : 0.4),
+          (ac.a[2] + ac.b[2]) * 0.5
+        ];
+        labels.push({
+          id: rel.id,
+          pos: mid,
+          title: `→ ${rel.verb}`,
+          sub: rel.kind === "route" ? "水循環路徑" : (rel.kind === "sequence" ? "地面路線" : "休息關係"),
+          isArrowLabel: true,
+          highlighted: isHighlighted
+        });
+      }
+
+      return { tris, labels };
+    }
+
+    // 建構室內場景（貓咪旅館室內 或 狗狗旅館室內），聚焦室內且隱藏戶外場景
+    function buildIndoorScene(mode, tv) {
+      const isCat = mode === "indoor_cat";
+      const tris = [];
+      const labels = [];
+      const floorColor = isCat ? 0xf7e8dc : 0xdbeafe;
+      const wallColor = isCat ? 0xfff7ed : 0xf0f9ff;
+      const trimColor = isCat ? 0xd9829b : 0x4a7c9b;
+
+      // 地板與兩側牆面（開放前緣以利 360 度旋轉與縮放檢視）
+      tris.push(...makeBoxTris(0, -0.25, 0, 12, 0.5, 10, floorColor, null));
+      tris.push(...makeBoxTris(0, 2.2, -4.8, 12, 4.4, 0.4, wallColor, null));
+      tris.push(...makeBoxTris(-5.8, 2.2, 0, 0.4, 4.4, 10, wallColor, null));
+      tris.push(...makeBoxTris(5.8, 2.2, 0, 0.4, 4.4, 10, wallColor, null));
+
+      // 室內休息床鋪與設施
+      const bedX = isCat ? -1.8 : 1.8;
+      const bedZ = -0.8;
+      tris.push(...makeBoxTris(bedX, 0.25, bedZ, 3.0, 0.5, 2.4, trimColor, isCat ? "cat_hotel" : "dog_hotel"));
+      tris.push(...makeBoxTris(bedX, 0.62, bedZ, 2.4, 0.25, 1.8, 0xffffff, isCat ? "cat_hotel" : "dog_hotel"));
+
+      // 貓跳台或狗屋食盆設施
+      if (isCat) {
+        tris.push(...makeBoxTris(2.3, 1.1, -2.0, 2.0, 2.2, 1.8, 0xd4a373, "cat_hotel"));
+        tris.push(...makeBoxTris(2.3, 2.3, -2.0, 2.5, 0.3, 2.3, 0xfef3c7, "cat_hotel"));
+      } else {
+        tris.push(...makeBoxTris(-2.4, 0.4, -2.2, 1.3, 0.8, 1.3, 0x94a3b8, "dog_hotel"));
+        tris.push(...makeLowPolySphereTris(-2.4, 0.9, -2.2, 0.45, 4, 0x38bdf8, "dog_hotel"));
+      }
+
+      // 室內寵物角色（支援 21:00 夜間休息設定：actor、position、pose）
+      const restConfig = CONFIG.nightRest;
+      const showPet = (isCat && (restConfig.actor === "cat_guest" || restConfig.actor === "both_pets")) ||
+                      (!isCat && (restConfig.actor === "dog_guest" || restConfig.actor === "both_pets"));
+
+      if (showPet) {
+        const isRestingNow = state.timePreset === "21:00" || state.isNight;
+        const petPos = isRestingNow ? [bedX, 0.95, bedZ] : [0.2, 0.75, 1.2];
+        const petBodyH = (isRestingNow && restConfig.pose === "curl_sleep") ? 0.55 : 0.85;
+        const petColor = isCat ? 0xf59e0b : 0xb45309;
+        tris.push(...makeBoxTris(petPos[0], petPos[1], petPos[2], 1.25, petBodyH, 0.9, petColor, isCat ? "cat_hotel" : "dog_hotel"));
+        tris.push(...makeLowPolySphereTris(petPos[0] + 0.55, petPos[1] + 0.35, petPos[2], 0.42, 4, petColor, isCat ? "cat_hotel" : "dog_hotel"));
+
+        labels.push({
+          id: isCat ? "cat_hotel" : "dog_hotel",
+          pos: [petPos[0], petPos[1] + 1.5, petPos[2]],
+          title: isCat ? "貓咪住客（示意）" : "狗狗住客（示意）",
+          sub: isRestingNow
+            ? `夜間休息中（${restConfig.pose === "curl_sleep" ? "蜷曲閉眼" : "安靜伏臥"}）`
+            : "室內停留中"
+        });
+      }
+
+      // 室內夜燈／燈光狀態
+      const lampGlow = (state.timePreset === "21:00" || state.isNight) ? 0x885500 : 0x000000;
+      tris.push(...makeLowPolySphereTris(0, 3.6, -3.6, 0.55, 4, 0xfde047, null, lampGlow));
+
+      labels.push({
+        id: isCat ? "cat_hotel" : "dog_hotel",
+        pos: [0, 4.3, -3.6],
+        title: isCat ? "貓咪旅館室內" : "狗狗旅館室內",
+        sub: (state.timePreset === "21:00" || state.isNight) ? "夜間燈光已開啟" : "日間室內照明"
+      });
+
+      return { tris, labels };
+    }
+
+    // 相機矩陣與投影（回傳投影結果供繪製與點擊偵測）
+    function getCameraBasis() {
+      const isIndoor = state.sceneMode !== "outdoor";
+      const yaw = isIndoor ? state.camera.indoorYaw : state.camera.yaw;
+      const pitch = isIndoor ? state.camera.indoorPitch : state.camera.pitch;
+      const dist = isIndoor ? state.camera.indoorDist : state.camera.distance;
+      const target = isIndoor ? [0, 1.3, -0.5] : state.camera.target;
+
+      const cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const cy = Math.cos(yaw), sy = Math.sin(yaw);
+
+      const camPos = [
+        target[0] + dist * cp * sy,
+        target[1] + dist * sp,
+        target[2] + dist * cp * cy
+      ];
+      const forward = norm3(sub3(target, camPos));
+      const right = norm3(cross3(forward, [0, 1, 0]));
+      const up = cross3(right, forward);
+      return { camPos, forward, right, up, target };
+    }
+
+    function projectPoint(pt, basis, width, height, fovScale) {
+      const rel = sub3(pt, basis.camPos);
+      const z = dot3(rel, basis.forward);
+      if (z <= 0.4) return null;
+      const x = dot3(rel, basis.right);
+      const y = dot3(rel, basis.up);
+      const factor = fovScale / z;
+      return {
+        sx: width * 0.5 + x * factor,
+        sy: height * 0.5 - y * factor,
+        depth: z
+      };
+    }
+
+    let lastRenderedTris = [];
+
+    function renderFrame() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rect = canvas.getBoundingClientRect();
+      const w = Math.max(300, rect.width);
+      const h = Math.max(240, rect.height);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      const tv = CONTENT_MODEL.time_views[state.timePreset] || CONTENT_MODEL.time_views["07:00"];
+      const bgHex = state.sceneMode !== "outdoor"
+        ? (state.isNight ? 0x182232 : 0xeef2f6)
+        : (state.isNight ? CONFIG.palette.skyNight : (state.timePreset === "07:00" ? CONFIG.palette.skyMorning : CONFIG.palette.skyDay));
+
+      ctx.fillStyle = `rgb(${hexToRgb(bgHex).join(",")})`;
+      ctx.fillRect(0, 0, w, h);
+
+      const sceneData = state.sceneMode === "outdoor"
+        ? buildOutdoorScene(tv)
+        : buildIndoorScene(state.sceneMode, tv);
+
+      const basis = getCameraBasis();
+      const fovScale = Math.min(w, h) * 0.78;
+      const lightDir = norm3([0.55, 0.82, 0.42]);
+      const emissiveBoost = state.isNight ? 1.45 : 0.75;
+
+      const drawList = [];
+      for (const tri of sceneData.tris) {
+        const p0 = projectPoint(tri.pts[0], basis, w, h, fovScale);
+        const p1 = projectPoint(tri.pts[1], basis, w, h, fovScale);
+        const p2 = projectPoint(tri.pts[2], basis, w, h, fovScale);
+        if (!p0 || !p1 || !p2) continue;
+
+        // 2D 螢幕空間叉積判斷正面朝向
+        const cross2d = (p1.sx - p0.sx) * (p2.sy - p0.sy) - (p1.sy - p0.sy) * (p2.sx - p0.sx);
+        if (cross2d >= 0) continue;
+
+        const e1 = sub3(tri.pts[1], tri.pts[0]);
+        const e2 = sub3(tri.pts[2], tri.pts[0]);
+        const n = norm3(cross3(e1, e2));
+        const diffuse = Math.max(0.28, dot3(n, lightDir));
+        const nightShade = state.isNight ? 0.56 : 1.0;
+
+        const baseRgb = hexToRgb(tri.colorHex);
+        const emRaw = hexToRgb(tri.emissiveHex || 0);
+        const emRgb = [emRaw[0] * emissiveBoost, emRaw[1] * emissiveBoost, emRaw[2] * emissiveBoost];
+        const fillStyle = shadeRgb(baseRgb, diffuse * nightShade, emRgb);
+
+        const avgDepth = (p0.depth + p1.depth + p2.depth) / 3;
+        drawList.push({
+          p0, p1, p2,
+          avgDepth,
+          fillStyle,
+          strokeStyle: shadeRgb(baseRgb, diffuse * nightShade * 0.72, emRgb),
+          pickId: tri.pickId
+        });
+      }
+
+      // 由遠而近深度排序（Painter's Algorithm）
+      drawList.sort((a, b) => b.avgDepth - a.avgDepth);
+      lastRenderedTris = drawList;
+
+      for (const item of drawList) {
+        ctx.beginPath();
+        ctx.moveTo(item.p0.sx, item.p0.sy);
+        ctx.lineTo(item.p1.sx, item.p1.sy);
+        ctx.lineTo(item.p2.sx, item.p2.sy);
+        ctx.closePath();
+        ctx.fillStyle = item.fillStyle;
+        ctx.fill();
+        ctx.lineWidth = 0.6;
+        ctx.strokeStyle = item.strokeStyle;
+        ctx.stroke();
+      }
+
+      // 繪製地標與關係標籤（保持可讀性且不遮擋主體）
+      for (const lb of sceneData.labels) {
+        const pr = projectPoint(lb.pos, basis, w, h, fovScale);
+        if (!pr) continue;
+        if (lb.isArrowLabel && !lb.highlighted && state.selectedId !== lb.id) continue;
+
+        ctx.save();
+        ctx.font = lb.isArrowLabel
+          ? "600 11px " + getComputedStyle(document.body).fontFamily
+          : "700 12px " + getComputedStyle(document.body).fontFamily;
+        const textW = ctx.measureText(lb.title).width;
+        const boxW = Math.max(76, textW + 18);
+        const boxH = lb.isArrowLabel ? 22 : 34;
+        const bx = pr.sx - boxW / 2;
+        const by = pr.sy - boxH / 2;
+
+        ctx.fillStyle = state.selectedId === lb.id
+          ? "rgba(29, 111, 165, 0.94)"
+          : (state.isNight ? "rgba(15, 23, 42, 0.85)" : "rgba(255, 255, 255, 0.9)");
+        ctx.strokeStyle = state.selectedId === lb.id ? "#ffffff" : "rgba(16, 32, 51, 0.25)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, boxW, boxH, 7);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = state.selectedId === lb.id ? "#ffffff" : (state.isNight ? "#f8fafc" : "#0f2942");
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        if (lb.isArrowLabel) {
+          ctx.fillText(lb.title, pr.sx, pr.sy);
+        } else {
+          ctx.fillText(lb.title, pr.sx, pr.sy - 6);
+          ctx.font = "500 10px " + getComputedStyle(document.body).fontFamily;
+          ctx.fillStyle = state.selectedId === lb.id ? "#e0f2fe" : (state.isNight ? "#cbd5e1" : "#4a607a");
+          ctx.fillText(lb.sub, pr.sx, pr.sy + 8);
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    // 點擊射線／螢幕三角形命中測試
+    function pickAtClientPos(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const x = clientX - rect.left;
+      const y = clientY - rect.top;
+
+      // 優先檢查最近（depth 最小）且帶有 pickId 的三角形
+      let best = null;
+      for (let i = lastRenderedTris.length - 1; i >= 0; i--) {
+        const t = lastRenderedTris[i];
+        if (!t.pickId) continue;
+        const area = (t.p1.sx - t.p0.sx) * (t.p2.sy - t.p0.sy) - (t.p1.sy - t.p0.sy) * (t.p2.sx - t.p0.sx);
+        if (Math.abs(area) < 1e-3) continue;
+        const w0 = ((t.p1.sx - x) * (t.p2.sy - y) - (t.p1.sy - y) * (t.p2.sx - x)) / area;
+        const w1 = ((t.p2.sx - x) * (t.p0.sy - y) - (t.p2.sy - y) * (t.p0.sx - x)) / area;
+        const w2 = 1 - w0 - w1;
+        if (w0 >= -0.02 && w1 >= -0.02 && w2 >= -0.02) {
+          if (!best || t.avgDepth < best.avgDepth) {
+            best = t;
+          }
+        }
+      }
+      if (best && best.pickId) {
+        selectLocation(best.pickId);
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 3. 日出／日落推算、位置選擇、時段切換與 UI 同步
+     * =========================================================================
+     */
+    function computeIsNightFromCoords(lat, hourFloat, dayOfYear = 342) {
+      // 簡化日照角估算：夏半年日照長、冬半年日照短，高緯度差異更顯著
+      const decl = 23.44 * Math.cos((2 * Math.PI / 365) * (dayOfYear - 172)) * (Math.PI / 180);
+      const latRad = lat * (Math.PI / 180);
+      const cosH0 = Math.max(-1, Math.min(1, -Math.tan(latRad) * Math.tan(decl)));
+      const dayLengthHours = (2 * Math.acos(cosH0) * (180 / Math.PI)) / 15;
+      const halfDay = Math.max(2.5, Math.min(11.5, dayLengthHours / 2));
+      const sunrise = 12 - halfDay;
+      const sunset = 12 + halfDay;
+      return hourFloat < sunrise || hourFloat >= sunset;
+    }
+
+    function getPresetHour(preset) {
+      if (preset === "07:00") return 7.0;
+      if (preset === "13:00") return 13.0;
+      return 21.0;
+    }
+
+    function updateDayNightState() {
+      const hourFloat = getPresetHour(state.timePreset);
+      let computedNight = state.timePreset === "21:00";
+
+      if (state.resolvedCoords && typeof state.resolvedCoords.lat === "number") {
+        computedNight = computeIsNightFromCoords(state.resolvedCoords.lat, hourFloat);
+      }
+
+      if (state.manualNightOverride !== null) {
+        state.isNight = state.manualNightOverride;
+      } else {
+        state.isNight = computedNight;
+      }
+
+      const badge = document.getElementById("daynight-badge");
+      badge.textContent = state.isNight ? "夜間照明：開啟" : "日間光線：正常";
+      badge.style.background = state.isNight ? "rgba(30, 58, 138, 0.16)" : "rgba(14, 165, 233, 0.15)";
+    }
+
+    function selectLocation(locId) {
+      state.selectedId = locId;
+      const loc = CONTENT_MODEL.locations.find(l => l.id === locId);
+      const inspector = document.getElementById("inspector-content");
+      const badge = document.getElementById("inspector-badge");
+
+      if (!loc) return;
+      badge.textContent = loc.origin === "source" ? "課堂示例" : "旅館基準示意";
+      badge.className = loc.origin === "source" ? "tag-source" : "tag-illustrative";
+
+      const enterBtnHtml = loc.canEnterIndoor
+        ? `<div style="margin-top:8px;"><button type="button" class="btn btn-sm secondary" onclick="enterIndoorScene('${loc.id === "cat_hotel" ? "indoor_cat" : "indoor_dog"}')">進入${loc.name}室內</button></div>`
+        : "";
+
+      inspector.innerHTML = `
+        <p style="margin:0 0 4px; font-weight:700; font-size:0.95rem;">${loc.name}</p>
+        <p style="margin:0 0 6px; font-size:0.74rem; color:var(--accent); font-weight:600;">${loc.category}</p>
+        <p style="margin:0; font-size:0.81rem; line-height:1.45;">${loc.description}</p>
+        ${enterBtnHtml}
+      `;
+      renderRelationships();
+    }
+
+    function renderRelationships() {
+      const listEl = document.getElementById("relationships-list");
+      const tv = CONTENT_MODEL.time_views[state.timePreset] || CONTENT_MODEL.time_views["07:00"];
+      const nameMap = {};
+      for (const l of CONTENT_MODEL.locations) nameMap[l.id] = l.name;
+      for (const r of CONTENT_MODEL.roles) nameMap[r.id] = r.name;
+
+      listEl.innerHTML = CONTENT_MODEL.relationships.map(rel => {
+        const fromName = nameMap[rel.from] || rel.from;
+        const toName = nameMap[rel.to] || rel.to;
+        const active = tv.activeRels.includes(rel.id);
+        const kindLabel = rel.kind === "route" ? "水循環路徑" : (rel.kind === "sequence" ? "地面路線" : "休息關係");
+        return `
+          <div class="rel-card ${active ? "active-rel" : ""}">
+            <div class="rel-formula">${fromName} → ${rel.verb} → ${toName}</div>
+            <div class="rel-meta">${kindLabel}・${active ? "目前時段活躍" : "其他時段／參考"}｜${rel.source_note}</div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function setTimePreset(preset) {
+      state.timePreset = preset;
+      state.manualNightOverride = null;
+      document.querySelectorAll("[data-time]").forEach(btn => {
+        btn.classList.toggle("active", btn.getAttribute("data-time") === preset);
+      });
+      const tv = CONTENT_MODEL.time_views[preset];
+      document.getElementById("time-summary-title").textContent = `${tv.label}狀態`;
+      document.getElementById("time-summary-desc").textContent = tv.summary;
+      updateDayNightState();
+      renderRelationships();
+    }
+
+    function enterIndoorScene(indoorMode) {
+      state.sceneMode = indoorMode;
+      document.getElementById("btn-exit-indoor").style.display = "inline-block";
+      document.getElementById("indoor-banner").classList.add("visible");
+      const label = indoorMode === "indoor_cat" ? "貓咪旅館室內" : "狗狗旅館室內";
+      document.getElementById("indoor-banner-text").textContent = `目前位於${label}（戶外場景已隱藏以聚焦室內）`;
+      document.getElementById("scene-mode-note").textContent = `目前場景：${label}（可拖曳旋轉、滾輪縮放，或按返回戶外地圖）。`;
+      selectLocation(indoorMode === "indoor_cat" ? "cat_hotel" : "dog_hotel");
+    }
+
+    function exitIndoorScene() {
+      state.sceneMode = "outdoor";
+      document.getElementById("btn-exit-indoor").style.display = "none";
+      document.getElementById("indoor-banner").classList.remove("visible");
+      document.getElementById("scene-mode-note").textContent = "目前場景：戶外連續陸地與水域地圖（低多邊形 Low-Poly）。";
+    }
+
+    // 位置處理（自動定位失敗或未授權時，保留手動選擇，不寫死單一城市為唯一來源）
+    function applyLocationSelection() {
+      const mode = document.getElementById("location-select").value;
+      const statusEl = document.getElementById("location-status");
+      state.locationMode = mode;
+
+      if (mode === "custom") {
+        const lat = parseFloat(document.getElementById("custom-lat").value);
+        const lon = parseFloat(document.getElementById("custom-lon").value);
+        if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+          state.resolvedCoords = { lat, lon, label: `自訂座標 (${lat.toFixed(2)}, ${lon.toFixed(2)})` };
+          statusEl.textContent = `已套用手動位置：${state.resolvedCoords.label}`;
+          updateDayNightState();
+        }
+        return;
+      }
+
+      if (mode !== "auto" && CONFIG.locationsPreset[mode]) {
+        const lp = CONFIG.locationsPreset[mode];
+        state.resolvedCoords = { lat: lp.lat, lon: lp.lon, label: lp.name };
+        statusEl.textContent = `已套用位置：${lp.name}（依緯度與選定時段推算日照）`;
+        updateDayNightState();
+        return;
+      }
+
+      // 自動偵測嘗試
+      if (!navigator.geolocation) {
+        statusEl.textContent = "此瀏覽器不支援自動定位；請從上方選單手動選擇位置或使用時段預設測試。";
+        updateDayNightState();
+        return;
+      }
+      statusEl.textContent = "正在請求定位權限…若拒絕或逾時，可改用上方手動位置選單。";
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          state.resolvedCoords = {
+            lat: pos.coords.latitude,
+            lon: pos.coords.longitude,
+            label: "已取得裝置定位（未於畫面公開精確座標）"
+          };
+          statusEl.textContent = "已依裝置位置推算日出／日落狀態（精確座標不公開顯示）。";
+          updateDayNightState();
+        },
+        () => {
+          state.resolvedCoords = null;
+          statusEl.textContent = "無法取得自動定位或已拒絕權限；請手動選擇位置或切換 07:00／13:00／21:00 測試。";
+          updateDayNightState();
+        },
+        { timeout: 5000 }
+      );
+    }
+
+    // 綁定互動事件
+    document.querySelectorAll("[data-time]").forEach(btn => {
+      btn.addEventListener("click", () => setTimePreset(btn.getAttribute("data-time")));
+    });
+
+    document.getElementById("btn-rot-left").addEventListener("click", () => {
+      if (state.sceneMode === "outdoor") state.camera.yaw -= 0.25;
+      else state.camera.indoorYaw -= 0.25;
+    });
+    document.getElementById("btn-rot-right").addEventListener("click", () => {
+      if (state.sceneMode === "outdoor") state.camera.yaw += 0.25;
+      else state.camera.indoorYaw += 0.25;
+    });
+    document.getElementById("btn-zoom-in").addEventListener("click", () => {
+      if (state.sceneMode === "outdoor") state.camera.distance = Math.max(18, state.camera.distance - 5);
+      else state.camera.indoorDist = Math.max(5.5, state.camera.indoorDist - 1.5);
+    });
+    document.getElementById("btn-zoom-out").addEventListener("click", () => {
+      if (state.sceneMode === "outdoor") state.camera.distance = Math.min(82, state.camera.distance + 5);
+      else state.camera.indoorDist = Math.min(18, state.camera.indoorDist + 1.5);
+    });
+    document.getElementById("btn-reset-cam").addEventListener("click", () => {
+      state.camera.yaw = 0.58;
+      state.camera.pitch = 0.56;
+      state.camera.distance = 46;
+      state.camera.indoorYaw = 0.45;
+      state.camera.indoorPitch = 0.42;
+      state.camera.indoorDist = 10.5;
+    });
+
+    document.getElementById("btn-enter-cat").addEventListener("click", () => enterIndoorScene("indoor_cat"));
+    document.getElementById("btn-enter-dog").addEventListener("click", () => enterIndoorScene("indoor_dog"));
+    document.getElementById("btn-exit-indoor").addEventListener("click", exitIndoorScene);
+    document.getElementById("btn-banner-exit").addEventListener("click", exitIndoorScene);
+
+    document.getElementById("location-select").addEventListener("change", (e) => {
+      document.getElementById("custom-coords-box").style.display = e.target.value === "custom" ? "grid" : "none";
+    });
+    document.getElementById("btn-apply-location").addEventListener("click", applyLocationSelection);
+    document.getElementById("btn-toggle-night-override").addEventListener("click", () => {
+      state.manualNightOverride = !state.isNight;
+      updateDayNightState();
+    });
+
+    document.getElementById("rest-actor-select").addEventListener("change", (e) => {
+      CONFIG.nightRest.actor = e.target.value;
+    });
+    document.getElementById("rest-pose-select").addEventListener("change", (e) => {
+      CONFIG.nightRest.pose = e.target.value;
+    });
+
+    // 指標拖曳旋轉與點擊地標
+    canvas.addEventListener("pointerdown", (e) => {
+      state.pointer.dragging = true;
+      state.pointer.lastX = e.clientX;
+      state.pointer.lastY = e.clientY;
+      state.pointer.downX = e.clientX;
+      state.pointer.downY = e.clientY;
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      if (!state.pointer.dragging) return;
+      const dx = e.clientX - state.pointer.lastX;
+      const dy = e.clientY - state.pointer.lastY;
+      state.pointer.lastX = e.clientX;
+      state.pointer.lastY = e.clientY;
+
+      const rotSpeed = 0.008;
+      if (state.sceneMode === "outdoor") {
+        state.camera.yaw -= dx * rotSpeed;
+        state.camera.pitch = Math.max(0.14, Math.min(1.32, state.camera.pitch + dy * rotSpeed));
+      } else {
+        state.camera.indoorYaw -= dx * rotSpeed;
+        state.camera.indoorPitch = Math.max(0.12, Math.min(1.2, state.camera.indoorPitch + dy * rotSpeed));
+      }
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (!state.pointer.dragging) return;
+      state.pointer.dragging = false;
+      const moveDist = Math.hypot(e.clientX - state.pointer.downX, e.clientY - state.pointer.downY);
+      if (moveDist < 6) {
+        pickAtClientPos(e.clientX, e.clientY);
+      }
+    });
+
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const delta = Math.sign(e.deltaY);
+      if (state.sceneMode === "outdoor") {
+        state.camera.distance = Math.max(18, Math.min(82, state.camera.distance + delta * 3.5));
+      } else {
+        state.camera.indoorDist = Math.max(5.5, Math.min(18, state.camera.indoorDist + delta * 1.0));
+      }
+    }, { passive: false });
+
+    // 啟動初始化
+    setTimePreset("07:00");
+    selectLocation("sea_surface");
+
+    let prevNow = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - prevNow) / 1000);
+      prevNow = now;
+      state.simTime += dt;
+      renderFrame();
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
